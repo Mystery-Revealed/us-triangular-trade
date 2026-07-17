@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Triangular Trade Tracker</title>
+<style>
+  /* ============ Union Blue palette (Common Build Standards §2) ============ */
+  :root{
+    --bg:#F5F7FA; --panel:#FFFFFF; --navy:#1B2A4A; --navy2:#10203C;
+    --steel:#2E74B5; --steel-lt:#5b9bd8; --crimson:#B23A48; --crimson-dk:#8f2c38;
+    --gold:#C9A227; --green:#2F7D4F; --ink:#22283A; --slate:#5B6770;
+    /* map tones */
+    --ocean1:#2f6da4; --ocean2:#1e4f7d; --land:#c4cdd7; --land2:#aeb9c5; --land-edge:#8b97a4;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.5;
+    font-size:16px; overflow-x:hidden;
+  }
+  h1,h2,h3{margin:0;}
+
+  /* ============ Header ============ */
+  header{
+    background:
+      linear-gradient(180deg,rgba(16,32,60,.82),rgba(16,32,60,.90)),
+      url('assets/hero.jpg') center 38% / cover no-repeat;
+    color:#fff; padding:14px 20px; display:flex; align-items:center; gap:14px;
+    box-shadow:0 2px 10px rgba(16,32,60,.25); position:relative; z-index:20;
+  }
+  header .mark{font-size:26px; line-height:1;}
+  header h1{font-size:20px; font-weight:700; letter-spacing:.2px;}
+  header p{margin:2px 0 0; font-size:13px; color:#b9c4d8;}
+  header .teks{margin-left:auto; font-size:11px; color:#8ea0be; text-align:right; line-height:1.35;}
+
+  /* ============ App shell ============ */
+  .wrap{max-width:1040px; margin:0 auto; padding:16px 16px 40px;}
+  .hint{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    background:var(--panel); border:1px solid #e4e9f0; border-left:4px solid var(--steel);
+    border-radius:10px; padding:10px 14px; font-size:14px; color:var(--slate); margin-bottom:14px;
+  }
+  .hint strong{color:var(--navy);}
+
+  /* ============ Map ============ */
+  .stage{position:relative; background:var(--panel); border:1px solid #e0e6ee;
+    border-radius:14px; overflow:hidden; box-shadow:0 6px 22px rgba(27,42,74,.10);}
+  svg.map{display:block; width:100%; height:auto; touch-action:manipulation;}
+
+  .land{fill:var(--land); stroke:var(--land-edge); stroke-width:1.5; stroke-linejoin:round;}
+  .land.sec{fill:var(--land2);}
+  .land-label{fill:#6f7c8a; font-size:15px; font-weight:600; letter-spacing:1.5px;
+    text-transform:uppercase; opacity:.65; pointer-events:none;}
+
+  .port-dot{fill:var(--navy); stroke:#fff; stroke-width:2.5; cursor:pointer; transition:fill .15s;}
+  .port-hit{fill:transparent; cursor:pointer;}
+  .port-ring{fill:none; stroke:var(--gold); stroke-width:3; opacity:0; pointer-events:none;
+    transition:opacity .15s, r .15s;}
+  .port-g:hover .port-ring, .port-g.on .port-ring{opacity:1;}
+  .port-g:hover .port-dot, .port-g.on .port-dot{fill:var(--steel);}
+  .port-label{fill:#fff; font-size:13px; font-weight:600; pointer-events:none;}
+  .port-label-bg{fill:var(--navy); opacity:.92;}
+  .port-g.chesa .port-dot{fill:#54627a;}
+  .port-g.chesa .port-label-bg{fill:#54627a;}
+
+  /* route layers */
+  .route-base{fill:none; stroke:var(--steel); stroke-width:2.4; stroke-linecap:round;
+    stroke-dasharray:1 9; opacity:0; transition:opacity .3s;}
+  .route-trail{fill:none; stroke:var(--steel); stroke-width:4; stroke-linecap:round; opacity:.95;}
+  .route-base.mp{stroke:var(--crimson); stroke-dasharray:none; stroke-width:5; opacity:0;}
+  .route-trail.mp{stroke:var(--crimson); stroke-width:6;}
+
+  .ship{pointer-events:none;}
+
+  /* dimming for the Middle Passage */
+  .stage .dimmer{position:absolute; inset:0; background:rgba(16,20,34,.55);
+    opacity:0; pointer-events:none; transition:opacity .6s; z-index:5;}
+  .stage.dim .dimmer{opacity:1;}
+  .stage.dim .land, .stage.dim .land-label, .stage.dim .port-g:not(.lit){opacity:.5; transition:opacity .6s;}
+
+  /* ============ Caption bar ============ */
+  .capbar{min-height:52px; display:flex; align-items:center; gap:12px; justify-content:center;
+    text-align:center; padding:12px 16px; margin-top:14px; border-radius:10px;
+    background:var(--panel); border:1px solid #e4e9f0; font-size:15px; color:var(--ink);
+    transition:background .4s, color .4s, border-color .4s;}
+  .capbar .tag{flex:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px;
+    color:#fff; background:var(--steel); padding:3px 9px; border-radius:20px;}
+  .capbar.mp{background:#2a1417; border-color:var(--crimson-dk); color:#f3dfe2;}
+  .capbar.mp .tag{background:var(--crimson);}
+  .capbar.closing{background:var(--navy); color:#fff; border-color:var(--navy2); font-weight:600;}
+  .capbar.closing .tag{background:var(--gold); color:var(--navy);}
+  .capbar em{color:var(--slate); font-style:normal;}
+  .capbar.mp em{color:#d7b7bb;}
+
+  /* ============ Controls row ============ */
+  .controls{display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap;}
+  .btn{font:inherit; font-weight:600; font-size:14px; border-radius:9px; padding:11px 16px;
+    cursor:pointer; border:2px solid transparent; display:inline-flex; align-items:center; gap:8px;}
+  .btn-primary{background:var(--navy); color:#fff;}
+  .btn-primary:hover{background:#25406e;}
+  .btn-ghost{background:transparent; color:var(--steel); border-color:var(--steel);}
+  .btn-ghost:hover{background:#eaf2fb;}
+  .btn:disabled{opacity:.45; cursor:default;}
+  .spacer{flex:1 1 auto;}
+
+  /* ============ Cargo tray ============ */
+  .tray-label{font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:var(--slate);
+    font-weight:700; margin:22px 2px 8px;}
+  .tray{display:flex; gap:10px; overflow-x:auto; padding:4px 2px 8px; scroll-snap-type:x proximity;
+    -webkit-overflow-scrolling:touch;}
+  .cargo{flex:0 0 auto; width:118px; scroll-snap-align:start; background:var(--panel);
+    border:1.5px solid #e0e6ee; border-radius:12px; padding:12px 8px 10px; cursor:pointer;
+    text-align:center; transition:transform .12s, box-shadow .12s, border-color .12s;}
+  .cargo:hover{transform:translateY(-3px); box-shadow:0 8px 18px rgba(27,42,74,.14); border-color:var(--steel);}
+  .cargo.on{border-color:var(--steel); box-shadow:0 6px 16px rgba(46,116,181,.25);}
+  .cargo svg{width:42px; height:42px; display:block; margin:0 auto 6px;}
+  .cargo .cname{font-size:12.5px; font-weight:600; color:var(--navy); line-height:1.25;}
+  /* the enslaved-people tile is marked as different by design */
+  .cargo.people{border-color:#e2c9cd;}
+  .cargo.people:hover, .cargo.people.on{border-color:var(--crimson); box-shadow:0 6px 16px rgba(178,58,72,.22);}
+  .cargo.people .cname{color:var(--crimson-dk);}
+
+  /* ============ Port card (bottom sheet) ============ */
+  .scrim{position:fixed; inset:0; background:rgba(16,20,34,.5); opacity:0; pointer-events:none;
+    transition:opacity .25s; z-index:40;}
+  .scrim.show{opacity:1; pointer-events:auto;}
+  .sheet{position:fixed; z-index:50; left:50%; bottom:0; transform:translate(-50%,110%);
+    width:min(560px,100%); background:var(--panel); border-radius:16px 16px 0 0;
+    box-shadow:0 -8px 40px rgba(16,20,34,.35); transition:transform .32s cubic-bezier(.2,.8,.2,1);
+    max-height:92vh; overflow-y:auto;}
+  .sheet.show{transform:translate(-50%,0);}
+  .card-illus{height:170px; background:linear-gradient(135deg,#22406b,#12233f);
+    border-radius:16px 16px 0 0; position:relative; overflow:hidden;}
+  .card-illus img{width:100%; height:100%; object-fit:cover; display:block;}
+  .sheet-body{padding:16px 18px 24px;}
+  .sheet h2{font-size:22px; color:var(--navy); display:flex; align-items:center; gap:10px;}
+  .close-x{position:absolute; top:10px; right:12px; z-index:2; width:34px; height:34px; border-radius:50%;
+    border:none; background:rgba(16,20,34,.55); color:#fff; font-size:19px; cursor:pointer; line-height:1;}
+  .manifest{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0 6px;}
+  .manifest .col{background:#f2f6fb; border:1px solid #e4ebf3; border-radius:10px; padding:10px 12px;}
+  .manifest .col.out{border-left:4px solid var(--steel);}
+  .manifest .col.in{border-left:4px solid var(--green);}
+  .manifest h3{font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--slate); margin-bottom:6px;}
+  .manifest ul{margin:0; padding-left:16px; font-size:14px;}
+  .manifest li{margin:3px 0;}
+  .manifest .col.forced{border-left:4px solid var(--crimson);}
+  .manifest .col.forced h3{color:var(--crimson-dk);}
+  .card-copy{font-size:15.5px; color:var(--ink); margin-top:12px;}
+  .card-actions{margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;}
+
+  /* ============ Middle Passage panel ============ */
+  .mp-panel{position:fixed; z-index:60; left:50%; top:50%; transform:translate(-50%,-48%) scale(.98);
+    width:min(600px,94vw); max-height:92vh; overflow-y:auto; opacity:0; pointer-events:none;
+    background:#1a1013; color:#f0e4e6; border:1px solid var(--crimson-dk); border-radius:16px;
+    box-shadow:0 20px 70px rgba(0,0,0,.6); transition:opacity .35s, transform .35s;}
+  .mp-panel.show{opacity:1; pointer-events:auto; transform:translate(-50%,-50%) scale(1);}
+  .mp-panel .mp-head{padding:20px 22px 6px; border-bottom:1px solid #3a2226;}
+  .mp-panel .mp-head .kicker{font-size:11px; letter-spacing:1.5px; text-transform:uppercase; color:var(--crimson);}
+  .mp-panel h2{font-size:23px; color:#fff; margin-top:4px;}
+  .mp-panel .mp-body{padding:16px 22px 22px; font-size:16px;}
+  .mp-panel .mp-body p{margin:0 0 13px;}
+  .mp-panel .define{background:#241417; border:1px solid #3a2226; border-radius:10px; padding:12px 14px; margin:14px 0;}
+  .mp-panel .define b{color:#f0c9ce;}
+  .mp-panel .lede{color:#fff; font-weight:600;}
+  .mp-panel .voice{border-left:3px solid var(--crimson); padding:4px 0 4px 14px; color:#e7cfd2; font-size:15px;}
+  .mp-panel .close-x{background:rgba(255,255,255,.15);}
+
+  /* ============ Vocab bubbles ============ */
+  .vocab{color:var(--steel); font-weight:700; cursor:pointer; border:none; background:none; padding:0;
+    font:inherit; border-bottom:2px dotted var(--steel);}
+  .mp-panel .vocab, .mp-panel .define .vocab{color:#f0a9b1; border-bottom-color:#f0a9b1;}
+  .pop{position:fixed; z-index:80; max-width:250px; background:var(--navy); color:#fff; font-size:13.5px;
+    line-height:1.45; padding:10px 12px; border-radius:10px; box-shadow:0 8px 26px rgba(16,20,34,.4);
+    opacity:0; pointer-events:none; transform:translateY(4px); transition:opacity .14s, transform .14s;}
+  .pop.show{opacity:1; pointer-events:auto; transform:translateY(0);}
+  .pop b{color:var(--gold);}
+  .pop::after{content:""; position:absolute; bottom:-6px; left:var(--ax,20px); width:12px; height:12px;
+    background:var(--navy); transform:rotate(45deg);}
+
+  /* ============ Footer ============ */
+  footer{text-align:center; font-size:12.5px; color:var(--slate); padding:26px 16px 34px;}
+  footer .stars{color:var(--gold); letter-spacing:3px;}
+
+  /* ============ Responsive ============ */
+  @media (max-width:600px){
+    header{padding:11px 14px; gap:10px;}
+    header h1{font-size:17px;} header p{display:none;}
+    header .teks{font-size:10px;}
+    .wrap{padding:12px 10px 30px;}
+    .sheet{width:100%; max-height:88vh;} .sheet.show{transform:translate(-50%,0);}
+    .manifest{grid-template-columns:1fr;}
+    .cargo{width:104px;}
+    .land-label{font-size:13px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .sheet,.mp-panel,.route-base,.capbar{transition:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="mark">⚓</span>
+  <div>
+    <h1>Triangular Trade Tracker</h1>
+    <p>Follow goods &mdash; and people &mdash; across the Atlantic triangle.</p>
+  </div>
+  <div class="teks">Unit 1 &middot; Colonization<br/>TEKS 8.12B &middot; 8.10C &middot; 8.11B</div>
+</header>
+
+<div class="wrap">
+
+  <div class="hint">
+    <strong>Trace it.</strong>
+    <span>Tap a <strong>port</strong> to see what it shipped. Tap a <strong>cargo icon</strong> below to follow it across the ocean. There is no score here &mdash; just explore.</span>
+  </div>
+
+  <!-- ============ MAP STAGE ============ -->
+  <div class="stage" id="stage">
+    <svg class="map" id="map" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" role="img"
+         aria-label="Map of the Atlantic Ocean showing five trading ports: Boston, Charleston, London, West Africa, and the Caribbean, with animated trade routes between them.">
+      <defs>
+        <linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3574ab"/>
+          <stop offset="1" stop-color="#1c4a75"/>
+        </linearGradient>
+        <radialGradient id="oceanGlow" cx="0.5" cy="0.42" r="0.7">
+          <stop offset="0" stop-color="#3f80b8"/>
+          <stop offset="1" stop-color="#1c4a75"/>
+        </radialGradient>
+      </defs>
+
+      <!-- ocean -->
+      <rect x="0" y="0" width="1000" height="620" fill="url(#oceanGlow)"/>
+
+      <!-- subtle latitude lines -->
+      <g stroke="#ffffff" stroke-width="1" opacity="0.05">
+        <line x1="0" y1="155" x2="1000" y2="155"/>
+        <line x1="0" y1="310" x2="1000" y2="310"/>
+        <line x1="0" y1="465" x2="1000" y2="465"/>
+      </g>
+
+      <!-- landmasses -->
+      <!-- North America -->
+      <path class="land" d="M -20,40 L 150,52 Q 205,66 236,120 Q 258,168 224,214 Q 205,246 214,286
+        Q 222,326 190,352 Q 168,372 176,410 Q 182,452 150,470 L -20,478 Z"/>
+      <!-- Europe -->
+      <path class="land" d="M 1020,20 L 742,44 Q 690,66 706,110 Q 718,146 772,158 L 1020,150 Z"/>
+      <!-- Africa -->
+      <path class="land" d="M 1020,196 L 792,206 Q 726,232 706,314 Q 694,382 726,452
+        Q 760,528 852,556 L 1020,566 Z"/>
+      <!-- Caribbean islands -->
+      <g class="land sec">
+        <ellipse cx="300" cy="452" rx="34" ry="12"/>
+        <ellipse cx="352" cy="470" rx="20" ry="8"/>
+        <ellipse cx="262" cy="470" rx="16" ry="7"/>
+        <ellipse cx="336" cy="440" rx="12" ry="6"/>
+      </g>
+
+      <!-- land labels -->
+      <text class="land-label" x="70" y="250">North America</text>
+      <text class="land-label" x="852" y="96">Europe</text>
+      <text class="land-label" x="866" y="360">Africa</text>
+      <text class="land-label" x="238" y="500" style="font-size:12px;">Caribbean</text>
+
+      <!-- route + ship layers (populated by JS) -->
+      <g id="routes"></g>
+      <g id="ships"></g>
+
+      <!-- ports (populated by JS) -->
+      <g id="ports"></g>
+    </svg>
+
+    <div class="dimmer"></div>
+  </div>
+
+  <!-- caption bar -->
+  <div class="capbar" id="capbar">
+    <span class="tag" id="captag" style="display:none;"></span>
+    <span id="captext"><em>Choose a port or a cargo to begin.</em></span>
+  </div>
+
+  <!-- controls -->
+  <div class="controls">
+    <button class="btn btn-primary" id="fullBtn">▶&nbsp; Follow the Full Triangle</button>
+    <button class="btn btn-ghost" id="resetBtn" disabled>Clear map</button>
+    <span class="spacer"></span>
+  </div>
+
+  <!-- cargo tray -->
+  <div class="tray-label">The six cargoes &mdash; tap one to trace its loop</div>
+  <div class="tray" id="tray"></div>
+
+</div>
+
+<footer>
+  <div class="stars">★ ★ ★</div>
+  Made for 8th Grade U.S. History &middot; TEKS 8.12B, 8.10C, 8.11B<br/>
+  <span style="opacity:.8;">People are never cargo. The traders treated them as such &mdash; and it was a crime against human beings.</span>
+</footer>
+
+<!-- scrim + port sheet -->
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <button class="close-x" id="sheetClose" aria-label="Close">&times;</button>
+  <div class="card-illus" id="cardIllus"><img id="illusImg" alt="" loading="lazy"/></div>
+  <div class="sheet-body">
+    <h2 id="sheetTitle"></h2>
+    <div class="manifest" id="manifest"></div>
+    <p class="card-copy" id="cardCopy"></p>
+    <div class="card-actions" id="cardActions"></div>
+  </div>
+</div>
+
+<!-- Middle Passage panel -->
+<div class="mp-panel" id="mpPanel" role="dialog" aria-modal="true" aria-labelledby="mpTitle">
+  <button class="close-x" id="mpClose" aria-label="Close">&times;</button>
+  <div class="mp-head">
+    <div class="kicker">A serious part of this story</div>
+    <h2 id="mpTitle">The Middle Passage</h2>
+  </div>
+  <div class="mp-body" id="mpBody"><!-- filled by JS --></div>
+</div>
+
+<!-- vocab popover -->
+<div class="pop" id="pop"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   TRIANGULAR TRADE TRACKER  —  Pattern B standalone app
+   Union Blue palette · no storage · self-contained
+   ===================================================================== */
+
+/* ---------- geography: every point ships sail between ---------- */
+const NODES = {
+  boston:     { label:'Boston',        xy:[236,150], lblAnchor:'end',   lblDx:-16, lblDy:5  },
+  chesapeake: { label:'Chesapeake',    xy:[228,236], lblAnchor:'end',   lblDx:-16, lblDy:4  },
+  charleston: { label:'Charleston',    xy:[206,330], lblAnchor:'end',   lblDx:-16, lblDy:4  },
+  caribbean:  { label:'The Caribbean', xy:[300,452], lblAnchor:'middle',lblDx:0,   lblDy:30 },
+  westafrica: { label:'West Africa',   xy:[700,342], lblAnchor:'start', lblDx:18,  lblDy:5  },
+  london:     { label:'London',        xy:[738,132], lblAnchor:'start', lblDx:18,  lblDy:5  },
+};
+
+/* ---------- the five clickable ports (§3.1) ---------- */
+const PORTS = [
+  {
+    id:'boston', tone:'north',
+    out:['Rum','Salted cod','Lumber'],
+    in:['Sugar &amp; molasses (from the Caribbean)','Manufactured goods (from London)'],
+    copy:'New England towns boiled molasses into rum. That rum sailed to West Africa and was traded for captive people. So the money from the slave trade reached far north of the plantations &mdash; Boston grew rich from it too.'
+  },
+  {
+    id:'london', tone:'euro',
+    out:['Manufactured goods: cloth, tools, tea, guns'],
+    in:['Tobacco','Rice','Sugar'],
+    copy:'England wanted its colonies to make it rich. This idea is called <span class="vocab" data-term="mercantilism">mercantilism</span>. Colonies shipped raw goods to England and had to buy finished goods back. The <span class="vocab" data-term="navacts">Navigation Acts</span> were laws that forced colonial trade to go through England.'
+  },
+  {
+    id:'westafrica', tone:'africa', forced:true,
+    out:['Captive African men, women, and children'],
+    in:['Rum','Cloth','Guns','Manufactured goods'],
+    copy:'European traders gave goods in exchange for human beings. People were captured, sold, and forced onto ships against their will. Here the <span class="vocab" data-term="middlepassage">Middle Passage</span> began.'
+  },
+  {
+    id:'caribbean', tone:'carib',
+    out:['Sugar','Molasses'],
+    in:['Enslaved people (sold to sugar plantations)','Colonial food and lumber'],
+    copy:'The sugar plantations here worked people to death. Ships sold captive people to the plantations, loaded sugar and molasses, and sailed north. New England&rsquo;s rum stills were waiting for that molasses.'
+  },
+  {
+    id:'charleston', tone:'south',
+    out:['Rice','Indigo'],
+    in:['Enslaved people','Manufactured goods'],
+    copy:'South Carolina planters bought thousands of captive people. Many came from the rice-growing regions of West Africa. The planters took their farming skill and used it to grow rice for profit. By 1730, two of every three people in the colony were enslaved.'
+  },
+];
+
+/* ---------- the six cargo loops (§3.2) ---------- */
+/* style:'good' = dotted steel-blue arc, moderate ship, gentle bob
+   style:'middlePassage' = heavier crimson line, slow ship, no bob, UI dims
+   The style switch is enforced in ONE place: playLeg().           */
+const CARGO = [
+  { id:'rum', label:'Rum', icon:'rum', style:'good',
+    legs:[['boston','westafrica']],
+    caption:'Traded in West Africa for captive people &mdash; the first leg of the triangle.' },
+
+  { id:'enslaved', label:'Enslaved people', icon:'people', style:'middlePassage', people:true,
+    legs:[['westafrica','caribbean'],['westafrica','charleston']],
+    caption:'The <span class="vocab" data-term="middlepassage">Middle Passage</span> &mdash; the forced ocean crossing of enslaved Africans.' },
+
+  { id:'sugar', label:'Sugar &amp; molasses', icon:'sugar', style:'good',
+    legs:[['caribbean','boston']],
+    caption:'Molasses fed New England&rsquo;s rum stills &mdash; and the loop began again.' },
+
+  { id:'tobacco', label:'Tobacco', icon:'tobacco', style:'good',
+    legs:[['chesapeake','london']],
+    caption:'Virginia and Maryland&rsquo;s biggest <span class="vocab" data-term="cashcrop">cash crop</span> &mdash; John Rolfe&rsquo;s legacy.' },
+
+  { id:'rice', label:'Rice', icon:'rice', style:'good',
+    legs:[['charleston','london']],
+    caption:'Grown with the skill and forced labor of enslaved West Africans.' },
+
+  { id:'manufactured', label:'Manufactured goods', icon:'goods', style:'good',
+    legs:[['london','boston'],['london','charleston'],['london','caribbean'],['london','westafrica']],
+    caption:'Cloth, tools, tea, guns &mdash; the finished goods the colonies were not allowed to make themselves.' },
+];
+
+/* ---------- vocabulary bubbles (§3.4) ---------- */
+const VOCAB = {
+  middlepassage:{ t:'Middle Passage', d:'The forced ocean crossing of captive Africans to the Americas.' },
+  chattel:      { t:'Chattel slavery', d:'Treating human beings as property that can be bought and sold.' },
+  cashcrop:     { t:'Cash crop', d:'A crop grown to sell for money, not to eat.' },
+  mercantilism: { t:'Mercantilism', d:'The idea that colonies exist to make the home country rich.' },
+  navacts:      { t:'Navigation Acts', d:'English laws that forced colonial trade to go through England.' },
+};
+
+/* ---------- Higgsfield card art: [file, alt text] (Common Build Standards §6) ---------- */
+const ART = {
+  boston:    ['assets/boston.jpg',     'Painted illustration of a busy colonial Boston wharf at dusk, barrels stacked along the dock and tall ships in the fog beyond, cold northern light.'],
+  london:    ['assets/london.jpg',     'Painted illustration of the crowded Thames docks in the 1700s, a forest of ship masts rising into a grey sky.'],
+  westafrica:['assets/westafrica.jpg', 'Painted illustration of a whitewashed stone coastal fort on the West African shore, seen from the sea at dusk under a heavy sky.'],
+  caribbean: ['assets/caribbean.jpg',  'Painted illustration of wooden barrels lined along a stone dock beside sugar cane fields, storm light on the horizon.'],
+  charleston:['assets/charleston.jpg', 'Painted illustration of a barrel cart on a quiet Charleston wharf at dusk, ship masts visible on the water beyond.'],
+};
+
+/* =====================================================================
+   ICON LIBRARY  (inline SVG, navy/steel line-art on white tiles)
+   NOTE: enslaved people use a HUMAN FIGURE — never a crate (§ checklist)
+   ===================================================================== */
+const ICONS = {
+  rum:`<svg viewBox="0 0 48 48" fill="none" stroke="#1B2A4A" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M14 12h20l3 12-3 12H14l-3-12 3-12z" fill="#eaf1f8"/>
+    <path d="M11 24h26M13 18h22M13 30h22" stroke="#2E74B5"/></svg>`,
+  sugar:`<svg viewBox="0 0 48 48" fill="none" stroke="#1B2A4A" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M24 8l11 26H13L24 8z" fill="#eaf1f8"/><path d="M13 34h22v4H13z" fill="#dbe6f2"/>
+    <path d="M20 20h8M18 27h12" stroke="#2E74B5"/></svg>`,
+  tobacco:`<svg viewBox="0 0 48 48" fill="none" stroke="#1B2A4A" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M24 40C12 34 12 14 24 8c12 6 12 26 0 32z" fill="#e7f1e9"/>
+    <path d="M24 12v26" stroke="#2F7D4F"/><path d="M24 20l-6-4M24 27l6-4M24 34l-6-4" stroke="#2F7D4F"/></svg>`,
+  rice:`<svg viewBox="0 0 48 48" fill="none" stroke="#1B2A4A" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M8 30c6 0 8 8 16 8s10-8 16-8" fill="none"/>
+    <path d="M10 30c8 0 6 6 14 6s6-6 14-6" fill="#eaf1f8"/>
+    <g stroke="#C9A227" fill="#C9A227"><ellipse cx="20" cy="16" rx="2" ry="4"/><ellipse cx="26" cy="13" rx="2" ry="4"/><ellipse cx="24" cy="21" rx="2" ry="4"/></g></svg>`,
+  goods:`<svg viewBox="0 0 48 48" fill="none" stroke="#1B2A4A" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M10 18l14-7 14 7v14l-14 7-14-7V18z" fill="#eaf1f8"/>
+    <path d="M10 18l14 7 14-7M24 25v14" stroke="#2E74B5"/></svg>`,
+  people:`<svg viewBox="0 0 48 48" fill="none" stroke="#8f2c38" stroke-width="2.2" stroke-linejoin="round">
+    <circle cx="24" cy="14" r="6" fill="#f3e2e4"/>
+    <path d="M13 40c0-8 5-13 11-13s11 5 11 13" fill="#f3e2e4"/></svg>`,
+};
+
+/* =====================================================================
+   BUILD THE PORTS + TRAY
+   ===================================================================== */
+const SVGNS='http://www.w3.org/2000/svg';
+const portsG = document.getElementById('ports');
+
+Object.keys(NODES).forEach(id=>{
+  const n = NODES[id];
+  const isPort = PORTS.some(p=>p.id===id);
+  const g = document.createElementNS(SVGNS,'g');
+  g.setAttribute('class','port-g'+(id==='chesapeake'?' chesa':''));
+  g.dataset.node = id;
+
+  const ring = document.createElementNS(SVGNS,'circle');
+  ring.setAttribute('class','port-ring');
+  ring.setAttribute('cx',n.xy[0]); ring.setAttribute('cy',n.xy[1]); ring.setAttribute('r','18');
+  g.appendChild(ring);
+
+  const dot = document.createElementNS(SVGNS,'circle');
+  dot.setAttribute('class','port-dot');
+  dot.setAttribute('cx',n.xy[0]); dot.setAttribute('cy',n.xy[1]);
+  dot.setAttribute('r', id==='chesapeake' ? '7' : '10');
+  g.appendChild(dot);
+
+  /* label with a navy pill behind it */
+  const tw = n.label.length*7.4 + 14;
+  const anchor = n.lblAnchor;
+  let bgx = n.xy[0] + n.lblDx;
+  if(anchor==='end') bgx = n.xy[0] + n.lblDx - tw + 6;
+  else if(anchor==='middle') bgx = n.xy[0] - tw/2;
+  else bgx = n.xy[0] + n.lblDx - 6;
+  const bgy = n.xy[1] + n.lblDy - 14;
+  const rect = document.createElementNS(SVGNS,'rect');
+  rect.setAttribute('class','port-label-bg');
+  rect.setAttribute('x',bgx); rect.setAttribute('y',bgy);
+  rect.setAttribute('width',tw); rect.setAttribute('height',20); rect.setAttribute('rx',10);
+  g.appendChild(rect);
+
+  const label = document.createElementNS(SVGNS,'text');
+  label.setAttribute('class','port-label');
+  label.setAttribute('x', n.xy[0] + n.lblDx);
+  label.setAttribute('y', n.xy[1] + n.lblDy);
+  label.setAttribute('text-anchor', anchor);
+  label.textContent = n.label;
+  g.appendChild(label);
+
+  /* large invisible hit target for touch */
+  const hit = document.createElementNS(SVGNS,'circle');
+  hit.setAttribute('class','port-hit');
+  hit.setAttribute('cx',n.xy[0]); hit.setAttribute('cy',n.xy[1]); hit.setAttribute('r','26');
+  g.appendChild(hit);
+
+  if(isPort){
+    g.style.cursor='pointer';
+    g.setAttribute('tabindex','0');
+    g.setAttribute('role','button');
+    g.setAttribute('aria-label','Open the '+n.label+' port card');
+    const open=()=>openPort(id);
+    g.addEventListener('click',open);
+    g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();open();} });
+  } else {
+    g.style.cursor='default';
+    ring.style.display='none';
+  }
+  portsG.appendChild(g);
+});
+
+/* cargo tray */
+const tray = document.getElementById('tray');
+CARGO.forEach(c=>{
+  const el = document.createElement('button');
+  el.className = 'cargo'+(c.people?' people':'');
+  el.dataset.cargo = c.id;
+  el.setAttribute('aria-label','Trace '+c.label.replace('&amp;','and')+' across the ocean');
+  el.innerHTML = ICONS[c.icon] + '<div class="cname">'+c.label+'</div>';
+  el.addEventListener('click',()=>playCargo(c.id));
+  tray.appendChild(el);
+});
+
+/* =====================================================================
+   ROUTE + SHIP ANIMATION ENGINE
+   ===================================================================== */
+const routesG = document.getElementById('routes');
+const shipsG  = document.getElementById('ships');
+const stage   = document.getElementById('stage');
+const capbar  = document.getElementById('capbar');
+const captag  = document.getElementById('captag');
+const captext = document.getElementById('captext');
+const resetBtn= document.getElementById('resetBtn');
+const fullBtn = document.getElementById('fullBtn');
+
+let animToken = 0;   // increments on every new sequence — cancels stale timers/frames
+
+function clearMap(){
+  animToken++;
+  routesG.innerHTML=''; shipsG.innerHTML='';
+  stage.classList.remove('dim');
+  document.querySelectorAll('.cargo.on').forEach(c=>c.classList.remove('on'));
+  document.querySelectorAll('.port-g.lit').forEach(p=>p.classList.remove('lit'));
+  setCaption(null,'<em>Choose a port or a cargo to begin.</em>','');
+  resetBtn.disabled = true;
+}
+resetBtn.addEventListener('click',clearMap);
+
+function setCaption(tag, html, mode){
+  capbar.className = 'capbar' + (mode?(' '+mode):'');
+  if(tag){ captag.style.display=''; captag.textContent=tag; }
+  else captag.style.display='none';
+  captext.innerHTML = html;
+  wireVocab(capbar);
+}
+
+/* quadratic arc that bows away from map centre for a natural look */
+function arcD(from,to){
+  const a=NODES[from].xy, b=NODES[to].xy;
+  const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
+  const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy)||1;
+  let nx=-dy/len, ny=dx/len;
+  if(nx*(mx-500)+ny*(my-300) < 0){ nx=-nx; ny=-ny; }
+  const mag = Math.min(130, len*0.24);
+  return `M ${a[0]},${a[1]} Q ${mx+nx*mag},${my+ny*mag} ${b[0]},${b[1]}`;
+}
+
+function shipEl(mp){
+  const g = document.createElementNS(SVGNS,'g');
+  g.setAttribute('class','ship');
+  // hull + sail; the same respectful marker for every route
+  g.innerHTML = mp
+    ? `<path d="M -9,4 L 9,4 L 6,9 L -6,9 Z" fill="#3a2226" stroke="#B23A48" stroke-width="1.3"/>
+       <path d="M 0,-10 L 0,4" stroke="#B23A48" stroke-width="1.6"/>
+       <path d="M 0,-9 L 7,1 L 0,1 Z" fill="#7d2531"/>`
+    : `<path d="M -9,4 L 9,4 L 6,9 L -6,9 Z" fill="#1B2A4A"/>
+       <path d="M 0,-11 L 0,4" stroke="#1B2A4A" stroke-width="1.6"/>
+       <path d="M 0,-10 L 8,1 L 0,1 Z" fill="#f5f7fa" stroke="#1B2A4A" stroke-width="1"/>`;
+  return g;
+}
+
+const easeInOut = t => t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+
+/* animate a single leg; returns a Promise that resolves when the ship lands.
+   THE ONE PLACE the middlePassage style is applied. */
+function playLeg(from, to, style, token){
+  return new Promise(resolve=>{
+    const mp = (style==='middlePassage');
+
+    const base = document.createElementNS(SVGNS,'path');
+    base.setAttribute('class','route-base'+(mp?' mp':''));
+    base.setAttribute('d', arcD(from,to));
+    routesG.appendChild(base);
+
+    const trail = document.createElementNS(SVGNS,'path');
+    trail.setAttribute('class','route-trail'+(mp?' mp':''));
+    trail.setAttribute('d', arcD(from,to));
+    routesG.appendChild(trail);
+
+    const total = trail.getTotalLength();
+    trail.style.strokeDasharray = total;
+    trail.style.strokeDashoffset = total;
+
+    const ship = shipEl(mp);
+    shipsG.appendChild(ship);
+
+    // light the two endpoints
+    document.querySelector('.port-g[data-node="'+from+'"]')?.classList.add('lit');
+    document.querySelector('.port-g[data-node="'+to+'"]')?.classList.add('lit');
+
+    requestAnimationFrame(()=>{ base.style.opacity = mp ? 1 : 0.85; });
+
+    const dur = mp ? 5200 : 2600;   // the Middle Passage ship is slower
+    let start=null;
+    function frame(ts){
+      if(token!==animToken){ resolve(); return; }   // superseded
+      if(start===null) start=ts;
+      const raw = Math.min(1,(ts-start)/dur);
+      const p = easeInOut(raw);
+      trail.style.strokeDashoffset = total*(1-p);
+      const pt = trail.getPointAtLength(total*p);
+      const pt2 = trail.getPointAtLength(Math.min(total, total*p+1));
+      const ang = Math.atan2(pt2.y-pt.y, pt2.x-pt.x)*180/Math.PI;
+      const bob = mp ? 0 : Math.sin(ts/180)*1.6;     // no bob on the Middle Passage
+      ship.setAttribute('transform',`translate(${pt.x},${pt.y+bob}) rotate(${ang})`);
+      if(raw<1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+async function playLegs(legs, style, token){
+  for(const [from,to] of legs){
+    if(token!==animToken) return;
+    await playLeg(from,to,style,token);
+  }
+}
+
+/* trace one cargo (may be several legs) */
+async function playCargo(id){
+  const c = CARGO.find(x=>x.id===id);
+  clearMap();
+  const token = animToken;
+  resetBtn.disabled = false;
+  document.querySelector('.cargo[data-cargo="'+id+'"]')?.classList.add('on');
+
+  const mp = (c.style==='middlePassage');
+  if(mp){ stage.classList.add('dim'); }
+
+  setCaption(c.label.replace('&amp;','&'), c.caption, mp?'mp':'');
+  await playLegs(c.legs, c.style, token);
+
+  // the enslaved-people loop always surfaces the Middle Passage panel
+  if(mp && token===animToken){ setTimeout(()=>{ if(token===animToken) openMP(); }, 500); }
+}
+
+/* the "money moment": three legs in sequence, ending on the closing line */
+async function playFullTriangle(){
+  clearMap();
+  const token = animToken;
+  resetBtn.disabled = false;
+  fullBtn.disabled = true;
+
+  setCaption('Leg 1 of 3', 'Rum sails from <strong>Boston</strong> to <strong>West Africa</strong>, and is traded there for captive people.', '');
+  await playLeg('boston','westafrica','good',token);
+  if(token!==animToken){ fullBtn.disabled=false; return; }
+
+  stage.classList.add('dim');
+  setCaption('Leg 2 of 3', 'The <span class="vocab" data-term="middlepassage">Middle Passage</span> &mdash; enslaved people are carried to <strong>the Caribbean</strong>.', 'mp');
+  await playLeg('westafrica','caribbean','middlePassage',token);
+  if(token!==animToken){ fullBtn.disabled=false; return; }
+
+  stage.classList.remove('dim');
+  setCaption('Leg 3 of 3', 'Sugar and molasses sail back to <strong>Boston</strong> &mdash; to be boiled into more rum.', '');
+  await playLeg('caribbean','boston','good',token);
+  if(token!==animToken){ fullBtn.disabled=false; return; }
+
+  setCaption('The whole triangle', 'Follow the money around the triangle: <strong>every corner touched the trade in human beings.</strong>', 'closing');
+  fullBtn.disabled = false;
+}
+fullBtn.addEventListener('click',playFullTriangle);
+
+/* =====================================================================
+   PORT CARDS
+   ===================================================================== */
+const scrim = document.getElementById('scrim');
+const sheet = document.getElementById('sheet');
+const sheetTitle = document.getElementById('sheetTitle');
+const manifest = document.getElementById('manifest');
+const cardCopy = document.getElementById('cardCopy');
+const cardActions = document.getElementById('cardActions');
+const illusImg = document.getElementById('illusImg');
+
+function openPort(id){
+  const p = PORTS.find(x=>x.id===id);
+  const n = NODES[id];
+  sheetTitle.textContent = n.label;
+
+  const art = ART[id];
+  illusImg.src = art[0];
+  illusImg.alt = art[1];
+
+  // manifest
+  const outClass = p.forced ? 'col forced' : 'col out';
+  const outHead  = p.forced ? 'Taken by force' : 'Ships out';
+  manifest.innerHTML =
+    `<div class="${outClass}"><h3>${outHead}</h3><ul>${p.out.map(x=>'<li>'+x+'</li>').join('')}</ul></div>`+
+    `<div class="col in"><h3>Comes in</h3><ul>${p.in.map(x=>'<li>'+x+'</li>').join('')}</ul></div>`;
+
+  cardCopy.innerHTML = p.copy;
+
+  // actions
+  cardActions.innerHTML='';
+  if(id==='westafrica'){
+    const b=document.createElement('button');
+    b.className='btn btn-primary'; b.textContent='Read about the Middle Passage';
+    b.addEventListener('click',()=>{ closePort(); openMP(); });
+    cardActions.appendChild(b);
+  }
+  // offer to trace this port's signature cargo
+  const trace = signatureCargo(id);
+  if(trace){
+    const t=document.createElement('button');
+    t.className='btn btn-ghost'; t.textContent='Trace its route';
+    t.addEventListener('click',()=>{ closePort(); playCargo(trace); });
+    cardActions.appendChild(t);
+  }
+
+  wireVocab(cardCopy);
+  scrim.classList.add('show'); sheet.classList.add('show');
+  sheet.scrollTop=0;
+}
+function signatureCargo(id){
+  const map={boston:'rum', caribbean:'sugar', charleston:'rice', london:'manufactured', westafrica:'enslaved'};
+  return map[id];
+}
+function closePort(){ scrim.classList.remove('show'); sheet.classList.remove('show'); }
+document.getElementById('sheetClose').addEventListener('click',closePort);
+scrim.addEventListener('click',()=>{ closePort(); });
+
+/* =====================================================================
+   MIDDLE PASSAGE PANEL (§3.3) — fixed, serious copy; no invented quotes
+   ===================================================================== */
+const mpPanel = document.getElementById('mpPanel');
+const mpBody  = document.getElementById('mpBody');
+mpBody.innerHTML = `
+  <p>The <span class="vocab" data-term="middlepassage">Middle Passage</span> was the forced ocean crossing from Africa to the Americas.</p>
+  <p>Captive people were chained below the deck, in spaces too low to stand. They were packed close together, with little food, water, or air. The voyage lasted many weeks. Many did not survive.</p>
+  <p>Those who lived were sold as property when they arrived. This is called <b>chattel slavery</b> &mdash; treating human beings as things to be bought and sold.</p>
+  <div class="define">A man named <b>Olaudah Equiano</b> survived the Middle Passage as a boy. Years later he bought his freedom and wrote about the crossing, so the world would know what happened.</div>
+  <p class="lede">This trade in human beings is what made the rest of the triangle profitable.</p>`;
+
+function openMP(){ mpPanel.classList.add('show'); scrim.classList.add('show'); wireVocab(mpBody); mpPanel.scrollTop=0; }
+function closeMP(){ mpPanel.classList.remove('show'); if(!sheet.classList.contains('show')) scrim.classList.remove('show'); }
+document.getElementById('mpClose').addEventListener('click',closeMP);
+
+/* keep scrim behaviour sane when both port + MP can use it */
+scrim.addEventListener('click',()=>{ closeMP(); });
+
+/* =====================================================================
+   VOCAB POPOVERS (§3.4)
+   ===================================================================== */
+const pop = document.getElementById('pop');
+let popOpen=false;
+function wireVocab(root){
+  root.querySelectorAll('.vocab[data-term]').forEach(v=>{
+    if(v.dataset.wired) return;
+    v.dataset.wired='1';
+    const key=v.dataset.term;
+    if(!VOCAB[key]) return;
+    if(!v.textContent.trim()) v.textContent=VOCAB[key].t;   // fill empty spans
+    v.setAttribute('role','button'); v.setAttribute('tabindex','0');
+    const show=(e)=>{ e.preventDefault(); e.stopPropagation(); showPop(v,key); };
+    v.addEventListener('click',show);
+    v.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' ') show(e); });
+  });
+}
+function showPop(el,key){
+  const V=VOCAB[key];
+  pop.innerHTML = `<b>${V.t}</b><br/>${V.d}`;
+  pop.classList.add('show'); popOpen=true;
+  const r=el.getBoundingClientRect();
+  // measure then position above the term
+  pop.style.left='0px'; pop.style.top='0px';
+  const pw=pop.offsetWidth, ph=pop.offsetHeight;
+  let left = r.left + r.width/2 - pw/2;
+  left = Math.max(8, Math.min(left, window.innerWidth-pw-8));
+  let top = r.top - ph - 12;
+  if(top<8) top = r.bottom + 12;   // flip below if no room
+  pop.style.left=left+'px'; pop.style.top=top+'px';
+  pop.style.setProperty('--ax',(r.left+r.width/2-left-6)+'px');
+}
+function hidePop(){ if(popOpen){ pop.classList.remove('show'); popOpen=false; } }
+document.addEventListener('click',e=>{ if(!e.target.closest('.vocab') && !e.target.closest('.pop')) hidePop(); });
+document.addEventListener('scroll',hidePop,true);
+
+/* =====================================================================
+   GLOBAL: Esc closes the top-most layer; wire any static vocab
+   ===================================================================== */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(mpPanel.classList.contains('show')) return closeMP();
+    if(sheet.classList.contains('show')) return closePort();
+    hidePop();
+  }
+});
+wireVocab(document.body);
+</script>
+</body>
+</html>
