@@ -6,8 +6,7 @@ full loops across the ocean — including an honest, age-appropriate treatment o
 Middle Passage.
 
 **TEKS:** 8.12B (how the transatlantic slave trade and free enterprise shaped colonial
-economies), 8.10C (effects of migration, including forced migration), 8.11B (human
-geographic factors and economic activity).
+economies), 8.10C (effects of migration, including forced migration).
 
 ## Teacher note — please read before assigning
 
@@ -50,4 +49,4 @@ tan/parchment UI) and the sensitivity notes in this app's own spec
   about the trade's effect on colonial economies, plural.
 
 ---
-*Made for 8th Grade U.S. History · TEKS 8.12B, 8.10C, 8.11B*
+*Made for 8th Grade U.S. History · TEKS 8.12B, 8.10C*
